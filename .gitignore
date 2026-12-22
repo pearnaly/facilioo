@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.local
+*.local.*
+.personal-data.local
+.worktrees/
+*.tsbuildinfo
+*.tmp
+
+# facilioo's own API document: kept on one machine only, never committed. `npm run spec:update` downloads it
+# here; spec/README.md pins it. (See scripts/check-spec-prose.mjs.)
+spec/swagger.v2.json

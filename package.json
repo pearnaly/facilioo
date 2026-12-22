@@ -1,0 +1,41 @@
+{
+  "name": "facilioo-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/client",
+    "packages/cli"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "prepare": "node scripts/setup-hooks.mjs",
+    "build": "tsc -b packages/client packages/cli",
+    "test": "npm run typecheck && vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p packages/client/tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "spec:prune": "node scripts/prune-spec.mjs",
+    "spec:types": "openapi-typescript spec/pruned.json --default-non-nullable false -o packages/client/src/generated/schema.ts",
+    "spec:generate": "node scripts/prune-spec.mjs && npm run spec:types",
+    "check:spec": "node scripts/check-spec-prose.mjs",
+    "spec:update": "node scripts/update-spec.mjs",
+    "smoke": "npm run build && node packages/cli/dist/smoke-main.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "js-yaml": "^4.3.3",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ES2022", "ES2024.String", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "paths": { "@pearnaly/facilioo": ["./packages/client/src/index.ts"] }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/test/**/*.ts",
+    "vitest.config.ts",
+    "vitest.setup.ts"
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "name": "@pearnaly/facilioo-cli",
+  "version": "0.1.0",
+  "description": "Unofficial command-line client and MCP server for facilioo property-management portals",
+  "license": "MIT",
+  "author": "pearnaly",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pearnaly/facilioo.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/pearnaly/facilioo/tree/main/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/pearnaly/facilioo/issues"
+  },
+  "keywords": [
+    "facilioo",
+    "property-management",
+    "cli",
+    "mcp",
+    "model-context-protocol"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "facilioo": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!dist/smoke*",
+    "!src/smoke*",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "prepack": "node -e \"const fs=require('node:fs');fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('tsconfig.tsbuildinfo',{force:true})\" && tsc -b --force"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@napi-rs/keyring": "^2.1.3",
+    "@pearnaly/facilioo": "^0.1.0",
+    "commander": "^14.0.3",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,13 @@
+# Never formatted:
+#  - spec/: the files that `npm run spec:update` writes itself (pruned.json, the local copy of facilioo's document,
+#    the pin in the README). They must stay as it writes them; formatting them would show up as a change at every
+#    update.
+#  - the generated client types, build and coverage output, dependencies and lock files.
+spec/
+packages/client/src/generated/
+dist/
+coverage/
+node_modules/
+.worktrees/
+package-lock.json
+*.tsbuildinfo

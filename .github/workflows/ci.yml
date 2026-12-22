@@ -1,0 +1,132 @@
+name: CI
+
+# Offline by design: the tests run against fakes and a fetch tripwire, so this workflow never talks to the real
+# facilioo API. Do not add `npm run smoke` (or anything else that needs a facilioo login) here.
+#
+# scripts/check-personal-data.mjs is not run here: its pattern file (.personal-data.local) is git-ignored and
+# only exists on the maintainer's machine, where the pre-commit hook runs it.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['22.x']
+        include:
+          - os: ubuntu-latest
+            node: '24.x'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      # No tracked file under spec/ may carry facilioo's prose, and facilioo's own document may not be tracked
+      # (see spec/README.md). Also part of npm test; first here, so that a failure names this check.
+      - run: npm run check:spec
+      - run: npm test
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run build
+
+  # macOS minutes cost far more than Linux ones, so this runs for what goes into main (a push to main, a pull
+  # request against it) and when started by hand, not for every push to a work branch. The OS keychain, file
+  # names and paths are what differ most between systems; the job runs the same steps as the others.
+  macos:
+    name: test (macos-latest, node 22.x)
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      || (github.event_name == 'pull_request' && github.base_ref == 'main')
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+          cache: npm
+      - run: npm ci
+      # No tracked file under spec/ may carry facilioo's prose, and facilioo's own document may not be tracked
+      # (see spec/README.md). Also part of npm test; first here, so that a failure names this check.
+      - run: npm run check:spec
+      - run: npm test
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run build
+
+  # What users get: both packages packed as npm would publish them, installed from the tarballs into an empty
+  # folder (the CLI takes the packed client, not the workspace one), and started. This catches what the tests
+  # cannot see: a file missing from a package, a dependency that is only a devDependency, a broken bin entry.
+  pack-install:
+    name: pack and install (ubuntu-latest, node 22.x)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+          cache: npm
+      - run: npm ci
+
+      - name: Pack both packages
+        run: |
+          mkdir "$RUNNER_TEMP/tarballs"
+          npm pack --workspace packages/client --workspace packages/cli --pack-destination "$RUNNER_TEMP/tarballs"
+          ls -l "$RUNNER_TEMP/tarballs"
+
+      - name: The CLI tarball has no smoke-check files
+        run: |
+          if tar -tzf "$RUNNER_TEMP"/tarballs/pearnaly-facilioo-cli-*.tgz | grep -i smoke; then
+            echo "::error::the CLI tarball contains smoke-check files"
+            exit 1
+          fi
+
+      - name: Install the tarballs into an empty folder
+        run: |
+          mkdir "$RUNNER_TEMP/prefix"
+          cd "$RUNNER_TEMP/prefix"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/tarballs/pearnaly-facilioo-[0-9]*.tgz "$RUNNER_TEMP"/tarballs/pearnaly-facilioo-cli-*.tgz
+          node -e "
+            const packages = require('./package-lock.json').packages;
+            for (const name of ['@pearnaly/facilioo', '@pearnaly/facilioo-cli']) {
+              const resolved = packages['node_modules/' + name]?.resolved ?? '';
+              if (!resolved.startsWith('file:')) {
+                console.error(name + ' was not taken from its tarball (' + resolved + ')');
+                process.exit(1);
+              }
+            }
+          "
+
+      - name: Run the installed CLI
+        run: |
+          cd "$RUNNER_TEMP/prefix"
+          expected="$(node -p "require('$GITHUB_WORKSPACE/packages/cli/package.json').version")"
+          test "$(./node_modules/.bin/facilioo --version)" = "$expected"
+          ./node_modules/.bin/facilioo --help

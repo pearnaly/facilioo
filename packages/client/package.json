@@ -1,0 +1,53 @@
+{
+  "name": "@pearnaly/facilioo",
+  "version": "0.1.0",
+  "description": "Unofficial TypeScript client for the facilioo property-management API",
+  "license": "MIT",
+  "author": "pearnaly",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pearnaly/facilioo.git",
+    "directory": "packages/client"
+  },
+  "homepage": "https://github.com/pearnaly/facilioo/tree/main/packages/client#readme",
+  "bugs": {
+    "url": "https://github.com/pearnaly/facilioo/issues"
+  },
+  "keywords": [
+    "facilioo",
+    "property-management",
+    "api-client",
+    "typescript",
+    "openapi"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "prepack": "node -e \"const fs=require('node:fs');fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('tsconfig.tsbuildinfo',{force:true})\" && tsc -b --force"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0",
+    "zod": "^4.6.7"
+  }
+}

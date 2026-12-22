@@ -1,0 +1,137 @@
+name: Release
+
+# Stages both packages on npm with `npm stage publish`. Nothing goes live from here: the owner approves each
+# staged version with 2FA afterwards (`npm stage approve <stage-id>`, or "Staged Packages" on npmjs.com).
+# See RELEASING.md for the whole procedure.
+#
+# Two jobs, so that the right to publish is held by as little code as possible:
+# - test checks the tag and runs everything that can fail: install, tests, lint, build. It has no id-token
+#   permission, so nothing it runs (dependencies' install scripts, test code) can ask GitHub for an npm token.
+# - stage waits for test and is the only job with id-token: write. It installs with --ignore-scripts, so no
+#   dependency runs an install script in it, builds, and stages. What still runs there is the build (typescript,
+#   from the lockfile) and npm itself.
+#
+# Authentication is npm trusted publishing (OIDC). There is no npm token and no secret in this workflow.
+# npm validates the calling workflow's FILE NAME against the trusted publisher configured on npmjs.com for each
+# package (owner pearnaly, repo facilioo, workflow release.yml, no environment). Renaming this file, or
+# calling it from another workflow, makes publishing fail with ENEEDAUTH until the configuration is changed.
+#
+# There is no GitHub environment on purpose: the staged approval on npm is the human gate.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: # re-run for a tag: choose the tag under "Use workflow from"; a branch is refused below
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # Exact npm used to stage. Trusted publishing needs >= 11.5.1, staged publishing >= 11.15.0.
+  # npm 12.x needs Node ^22.22.2 || ^24.15.0 || >=26, hence Node 24.x below.
+  NPM_VERSION: '12.2.3'
+
+jobs:
+  test:
+    name: Check the tag and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # and nothing else: no id-token here
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # whole history, to check that the tag is on main
+          persist-credentials: false
+
+      - name: Require a v* tag that is on main
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::Run the release from a v* tag, not from the branch $REF_NAME. Merge to main, then tag main."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $REF_NAME ($GITHUB_SHA) is not on main. Merge to main, then tag main."
+            exit 1
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+          package-manager-cache: false # never cache in a release build
+
+      # Before the long steps: it reads the package.json files only, so a tag that does not match the packages fails in
+      # seconds and not after the tests.
+      - name: Check the tag against both packages
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/check-release.mjs "$TAG"
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+  stage:
+    name: Stage on npm
+    needs: test
+    runs-on: ubuntu-latest # trusted publishing works on GitHub-hosted runners only
+    timeout-minutes: 20
+    permissions:
+      id-token: write # npm trusted publishing
+      contents: read
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false # never cache in a release build
+
+      - name: Install npm ${{ env.NPM_VERSION }}
+        run: |
+          npm install --global --ignore-scripts "npm@${NPM_VERSION}"
+          node --version
+          npm --version
+          test "$(npm --version)" = "$NPM_VERSION"
+
+      # No dependency runs an install script in this job: it can ask for the npm token.
+      - name: Install the dependencies without running their scripts
+        run: npm ci --ignore-scripts
+
+      # The dist folders that the two prepack scripts rebuild from clean (tsc is in node_modules/.bin of the repository
+      # root, which npm puts on the path of a script in a workspace). Built here too, so that a build that fails fails
+      # on its own.
+      - name: Build
+        run: npm run build
+
+      # The client goes first: the CLI depends on it. Both stay staged until approved with 2FA, and the client
+      # must be approved before the CLI. Each package's prepack rebuilds it from a clean dist.
+      - name: Stage @pearnaly/facilioo
+        working-directory: packages/client
+        run: npm stage publish
+
+      - name: Stage @pearnaly/facilioo-cli
+        working-directory: packages/cli
+        run: npm stage publish
